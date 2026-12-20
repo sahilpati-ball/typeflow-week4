@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TypeFlow — Modern Typing Speed Studio</title>
+  <meta name="description" content="TypeFlow is a minimalist, high-precision typing speed test. Measure your WPM, accuracy, and errors in real time on desktop or mobile." />
+  <meta name="theme-color" content="#0A0E17" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-dark">
+
+  <!-- Ambient background decoration -->
+  <div class="bg-ambient" aria-hidden="true"></div>
+
+  <!-- ===== HEADER ===== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-cluster">
+        <a href="#top" class="logo" aria-label="TypeFlow home">
+          <span class="logo-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="3" />
+              <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10" />
+            </svg>
+          </span>
+          <span class="logo-text">Type<span class="logo-accent">Flow</span></span>
+        </a>
+        <span class="status-pill" id="status-pill" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-label">Ready</span>
+        </span>
+      </div>
+
+      <nav class="header-actions" aria-label="Application controls">
+        <button id="btn-sound" class="icon-btn" title="Toggle sound (S)" aria-label="Toggle sound" aria-pressed="true">
+          <span class="icon-sound-on" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+          </span>
+          <span class="icon-sound-off hidden" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+          </span>
+        </button>
+
+        <button id="btn-theme" class="icon-btn" title="Toggle theme (T)" aria-label="Toggle theme">
+          <span class="icon-moon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </span>
+          <span class="icon-sun hidden" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </span>
+        </button>
+
+        <button id="btn-shortcuts" class="icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ===== MAIN APP ===== -->
+  <main class="app-main" id="top">
+
+    <!-- ===== HERO HEADLINE (compact, unobtrusive) ===== -->
+    <section class="intro-strip" aria-label="Overview">
+      <div class="intro-copy">
+        <h1 class="intro-title">Measure your <span class="title-accent">flow</span>.</h1>
+        <p class="intro-subtitle">Clean, distraction-free typing sprints with live WPM and precision feedback.</p>
+      </div>
+      <!-- ===== PERSONAL BEST RIBBON ===== -->
+      <div class="pb-ribbon" id="pb-ribbon" aria-live="polite">
+        <span class="pb-icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+            <path d="M4 22h16" />
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+          </svg>
+        </span>
+        <span class="pb-label">Best</span>
+        <span class="pb-wpm" id="pb-wpm">—</span>
+        <span class="pb-label">WPM</span>
+        <span class="pb-sep" aria-hidden="true">·</span>
+        <span class="pb-acc" id="pb-acc">—</span>
+        <span class="pb-label">Acc</span>
+      </div>
+    </section>
+
+    <!-- ===== CONTROLS DOCK ===== -->
+    <section class="controls-section" aria-label="Test configuration">
+      <!-- Mode Selector -->
+      <div class="control-group" role="group" aria-label="Typing mode">
+        <span class="control-label">Mode</span>
+        <div class="segmented-control" id="mode-selector">
+          <button type="button" class="seg-btn active" data-mode="time" aria-pressed="true">Time</button>
+          <button type="button" class="seg-btn" data-mode="quote" aria-pressed="false">Quote</button>
+        </div>
+      </div>
+
+      <!-- Duration Selector (only visible in Time mode) -->
+      <div class="control-group" id="duration-group" role="group" aria-label="Test duration">
+        <span class="control-label">Time</span>
+        <div class="segmented-control" id="duration-selector">
+          <button type="button" class="seg-btn" data-duration="15" aria-pressed="false">15s</button>
+          <button type="button" class="seg-btn active" data-duration="30" aria-pressed="true">30s</button>
+          <button type="button" class="seg-btn" data-duration="60" aria-pressed="false">60s</button>
+        </div>
+      </div>
+
+      <!-- Category Selector -->
+      <div class="control-group control-group-category" role="group" aria-label="Passage category">
+        <span class="control-label">Topic</span>
+        <div class="select-wrapper">
+          <select id="category-selector" aria-label="Select passage category">
+            <option value="all">All Categories</option>
+            <option value="general">General English</option>
+            <option value="technology">Technology</option>
+            <option value="science">Science</option>
+            <option value="philosophy">Philosophy</option>
+            <option value="productivity">Productivity</option>
+          </select>
+          <svg class="select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== STATS BAR ===== -->
+    <section class="stats-bar" aria-label="Live statistics" aria-live="polite">
+      <div class="stat-item stat-wpm">
+        <span class="stat-label">Speed</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="live-wpm">0</span>
+          <span class="stat-unit">WPM</span>
+        </div>
+      </div>
+      <div class="stat-item stat-acc">
+        <span class="stat-label">Accuracy</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="live-accuracy">100%</span>
+        </div>
+      </div>
+      <div class="stat-item stat-err">
+        <span class="stat-label">Errors</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="live-errors">0</span>
+        </div>
+      </div>
+      <div class="stat-item timer-item">
+        <span class="stat-label" id="timer-label">Remaining</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="live-timer">30</span>
+          <span class="stat-unit">s</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TYPING ARENA ===== -->
+    <section class="typing-arena" aria-label="Typing test area">
+      <div class="arena-card" id="arena-card">
+        <!-- Integrated progress bar -->
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+
+        <!-- Arena meta header -->
+        <div class="arena-meta">
+          <span class="meta-chip" id="passage-category-tag">General</span>
+          <span class="meta-mode" id="arena-mode-tag">30s sprint</span>
+        </div>
+
+        <!-- Passage Display -->
+        <div class="passage-container" id="passage-container" aria-label="Typing passage">
+          <div class="passage-text" id="passage-display" aria-hidden="true"></div>
+          <!-- Hidden textarea: the SINGLE source of truth for input -->
+          <textarea
+            id="typing-input"
+            class="typing-textarea"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            inputmode="text"
+            aria-label="Type here to start the test"
+            placeholder=""
+          ></textarea>
+        </div>
+
+        <!-- Arena bottom hint bar -->
+        <div class="arena-footer">
+          <div class="typing-hint" id="typing-hint" aria-live="polite">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            <span class="hint-desktop">Click the passage and start typing · Press <kbd>Tab</kbd> to focus</span>
+            <span class="hint-mobile">Tap passage to open keyboard</span>
+          </div>
+          <span class="char-counter" id="char-counter" aria-hidden="true">0 / 0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ACTION BAR ===== -->
+    <section class="action-bar" aria-label="Test controls">
+      <button type="button" id="btn-restart" class="action-btn secondary" title="Restart test (Tab or Esc)" aria-label="Restart test">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+        <span>Restart</span>
+        <kbd class="btn-kbd">Esc</kbd>
+      </button>
+      <button type="button" id="btn-next" class="action-btn primary" title="Load next passage (Ctrl+Enter)" aria-label="Next passage">
+        <span>Next Passage</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </svg>
+      </button>
+    </section>
+
+  </main>
+
+  <!-- ===== RESULTS OVERLAY ===== -->
+  <div class="results-overlay hidden" id="results-overlay" role="dialog" aria-modal="true" aria-labelledby="results-title">
+    <div class="results-card">
+      <div class="results-accent-bar" aria-hidden="true"></div>
+
+      <div class="results-header">
+        <h2 id="results-title" class="results-title">Test Complete</h2>
+        <div class="results-pb-badge hidden" id="results-pb-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+            <path d="M4 22h16" />
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+          </svg>
+          <span>New Personal Best</span>
+        </div>
+      </div>
+
+      <div class="results-main-score">
+        <div class="results-wpm-wrap">
+          <span class="results-wpm-number" id="res-wpm">0</span>
+          <span class="results-wpm-unit">WPM</span>
+        </div>
+        <div class="results-perf-label" id="res-performance">Great performance!</div>
+        <div class="res-acc-meter" aria-hidden="true">
+          <div class="res-acc-fill" id="res-acc-fill"></div>
+        </div>
+      </div>
+
+      <div class="results-stats-grid">
+        <div class="res-stat">
+          <span class="res-stat-value" id="res-accuracy">0%</span>
+          <span class="res-stat-label">Accuracy</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-stat-value" id="res-errors">0</span>
+          <span class="res-stat-label">Errors</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-stat-value" id="res-correct">0</span>
+          <span class="res-stat-label">Correct Chars</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-stat-value" id="res-duration">30s</span>
+          <span class="res-stat-label">Duration</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-stat-value" id="res-total-typed">0</span>
+          <span class="res-stat-label">Total Typed</span>
+        </div>
+        <div class="res-stat">
+          <span class="res-stat-value" id="res-pb-wpm">—</span>
+          <span class="res-stat-label">Personal Best</span>
+        </div>
+      </div>
+
+      <div class="results-actions">
+        <button type="button" id="res-btn-again" class="action-btn primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Try Again</span>
+        </button>
+        <button type="button" id="res-btn-next" class="action-btn secondary">
+          <span>Next Passage</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SHORTCUTS MODAL ===== -->
+  <div class="modal-overlay hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
+        <button type="button" class="modal-close" id="shortcuts-close" aria-label="Close shortcuts">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="shortcuts-list">
+        <div class="shortcut-row"><span>Focus / Restart test</span><span class="shortcut-keys"><kbd>Tab</kbd></span></div>
+        <div class="shortcut-row"><span>Restart test</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
+        <div class="shortcut-row"><span>Next passage</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></div>
+        <div class="shortcut-row"><span>Toggle sound</span><span class="shortcut-keys"><kbd>S</kbd></span></div>
+        <div class="shortcut-row"><span>Toggle theme</span><span class="shortcut-keys"><kbd>T</kbd></span></div>
+        <div class="shortcut-row"><span>Show shortcuts</span><span class="shortcut-keys"><kbd>?</kbd></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="app-footer">
+    <span>TypeFlow &copy; 2026</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <span>Press <kbd>?</kbd> for shortcuts</span>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
