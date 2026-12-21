@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private profile storing the authenticated player's chosen username.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "description": "Public display username chosen at sign-up.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when the profile was created.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when the profile was last updated.",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "username", "createdAt", "updatedAt"]
+    },
+    "TypingScore": {
+      "title": "Typing Test Score",
+      "description": "A single completed typing test result owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who completed the test.",
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "description": "Username at the time the test was recorded.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "wpm": {
+          "type": "number",
+          "description": "Net words per minute (0 to 400)."
+        },
+        "rawWpm": {
+          "type": "number",
+          "description": "Raw words per minute before error deductions (0 to 500)."
+        },
+        "accuracy": {
+          "type": "number",
+          "description": "Percentage of accurate keystrokes (0 to 100)."
+        },
+        "durationSeconds": {
+          "type": "number",
+          "description": "Test duration in seconds (15, 30, 60, or 120)."
+        },
+        "correctChars": {
+          "type": "number",
+          "description": "Count of correct characters typed."
+        },
+        "incorrectChars": {
+          "type": "number",
+          "description": "Count of incorrect characters typed."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Typing prompt category: words, quotes, or code.",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when the score was recorded.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "username",
+        "wpm",
+        "rawWpm",
+        "accuracy",
+        "durationSeconds",
+        "correctChars",
+        "incorrectChars",
+        "mode",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "Public Leaderboard Entry",
+      "description": "Publicly readable summary of a player's best WPM (usernames only, no PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player (matches document ID).",
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "description": "Public player username displayed on the leaderboard.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "bestWpm": {
+          "type": "number",
+          "description": "Highest net WPM achieved by this player (0 to 400)."
+        },
+        "bestAccuracy": {
+          "type": "number",
+          "description": "Accuracy percentage achieved on the player's best WPM test (0 to 100)."
+        },
+        "testsCount": {
+          "type": "number",
+          "description": "Total number of saved typing tests for this player."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when the leaderboard entry was last updated.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "username",
+        "bestWpm",
+        "bestAccuracy",
+        "testsCount",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private per-user profile documents storing chosen usernames."
+    },
+    "/scores/{scoreId}": {
+      "schema": "TypingScore",
+      "description": "Flat top-level collection of individual typing test scores scoped by ownerId."
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Public Top 10 leaderboard collection storing usernames and best WPM only."
+    }
+  }
+}

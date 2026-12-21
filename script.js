@@ -545,19 +545,34 @@ function endTest() {
   Audio.testComplete();
 
   const { wpm, accuracy, errors, correctChars, totalTyped } = calcStats();
+  const elapsedMin = Math.max(State.timeElapsed / 60, 1 / 60);
+  const rawWpm = totalTyped > 0 ? Math.round((totalTyped / 5) / elapsedMin) : 0;
 
-  // Personal best check
-  State.pb = LS.load();
+  // Personal best check (cloud PB when logged in, else localStorage PB)
+  const cloudPb = typeof Week4App !== 'undefined' ? Week4App.getCloudPb() : null;
+  State.pb = cloudPb || LS.load();
   let isNewPb = false;
 
   if (!State.pb || wpm > State.pb.wpm) {
     State.pb = { wpm, accuracy };
-    LS.save(State.pb);
+    if (!cloudPb) LS.save(State.pb);
     isNewPb = true;
   }
 
   updatePbRibbon();
   showResults({ wpm, accuracy, errors, correctChars, totalTyped, isNewPb });
+
+  if (typeof Week4App !== 'undefined') {
+    Week4App.onTestCompleted({
+      wpm,
+      rawWpm,
+      accuracy,
+      durationSeconds: State.mode === 'time' ? State.duration : State.timeElapsed,
+      correctChars,
+      incorrectChars: errors,
+      mode: State.mode,
+    });
+  }
 }
 
 /* ═══════════════════════════════════════════════════
@@ -601,7 +616,8 @@ function showResults({ wpm, accuracy, errors, correctChars, totalTyped, isNewPb 
    PERSONAL BEST RIBBON
    ═══════════════════════════════════════════════════ */
 function updatePbRibbon() {
-  State.pb = LS.load();
+  const cloudPb = typeof Week4App !== 'undefined' ? Week4App.getCloudPb() : null;
+  State.pb = cloudPb || LS.load();
   if (State.pb) {
     DOM.pbWpm.textContent = State.pb.wpm;
     DOM.pbAcc.textContent = State.pb.accuracy + '%';
@@ -784,51 +800,70 @@ function registerListeners() {
 
   /* ── Global keyboard shortcuts ─────────────────── */
   document.addEventListener('keydown', (e) => {
-    // Don't intercept when typing in the textarea
-    const inInput = document.activeElement === DOM.typingInput;
+    const activeEl = document.activeElement;
+    const inInput = activeEl === DOM.typingInput;
+    const inFormControl =
+      activeEl &&
+      activeEl !== DOM.typingInput &&
+      (activeEl.tagName === 'INPUT' ||
+        activeEl.tagName === 'TEXTAREA' ||
+        activeEl.tagName === 'SELECT' ||
+        activeEl.isContentEditable);
 
-    // ESC — restart test (even from textarea)
+    if (inFormControl) {
+      return;
+    }
+
+    const onTestView = typeof Week4App === 'undefined' || Week4App.getActiveView() === 'test';
+
+    // ESC — close modal/results or restart test (when on Test view)
     if (e.key === 'Escape') {
-      e.preventDefault();
       if (!DOM.shortcutsModal.classList.contains('hidden')) {
+        e.preventDefault();
         closeShortcuts();
         return;
       }
       if (!DOM.resultsOverlay.classList.contains('hidden')) {
+        e.preventDefault();
         DOM.resultsOverlay.classList.add('hidden');
         restartTest();
         return;
       }
-      restartTest();
-      return;
-    }
-
-    // TAB — focus input / restart
-    if (e.key === 'Tab' && !inInput) {
-      e.preventDefault();
-      if (State.finished) {
+      if (onTestView) {
+        e.preventDefault();
         restartTest();
-      } else {
-        DOM.typingInput.focus();
       }
       return;
     }
 
-    // TAB while in textarea — restart
-    if (e.key === 'Tab' && inInput) {
-      e.preventDefault();
-      restartTest();
-      return;
+    if (onTestView) {
+      // TAB — focus input / restart
+      if (e.key === 'Tab' && !inInput) {
+        e.preventDefault();
+        if (State.finished) {
+          restartTest();
+        } else {
+          DOM.typingInput.focus();
+        }
+        return;
+      }
+
+      // TAB while in textarea — restart
+      if (e.key === 'Tab' && inInput) {
+        e.preventDefault();
+        restartTest();
+        return;
+      }
+
+      // Ctrl+Enter — next passage
+      if (e.key === 'Enter' && e.ctrlKey) {
+        e.preventDefault();
+        nextPassage();
+        return;
+      }
     }
 
-    // Ctrl+Enter — next passage
-    if (e.key === 'Enter' && e.ctrlKey) {
-      e.preventDefault();
-      nextPassage();
-      return;
-    }
-
-    // Single-key shortcuts (only when not typing in textarea)
+    // Single-key shortcuts (only when not typing in textarea or form inputs)
     if (!inInput && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (e.key === 's' || e.key === 'S') { e.preventDefault(); toggleSound(); return; }
       if (e.key === 't' || e.key === 'T') { e.preventDefault(); toggleTheme(); return; }
@@ -836,6 +871,686 @@ function registerListeners() {
     }
   });
 }
+
+/* ═══════════════════════════════════════════════════
+   WEEK 4 — ACCOUNTS, SCORE SAVING, HISTORY & LEADERBOARD
+   ═══════════════════════════════════════════════════ */
+const Week4App = (() => {
+  let activeView = 'test';
+  let authMode = 'signup';
+  let currentUser = null;
+  let currentUsername = '';
+  let userScores = [];
+  let leaderboardEntries = [];
+  let pendingScore = null;
+  let unsubScores = null;
+  let unsubLeaderboard = null;
+  let toastTimer = null;
+  let cloudReady = false;
+
+  function el(id) {
+    return document.getElementById(id);
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(d);
+  }
+
+  function showToast(text, kind = 'success') {
+    const toast = el('app-toast');
+    const toastText = el('app-toast-text');
+    if (!toast || !toastText) return;
+    toastText.textContent = text;
+    toast.classList.remove('hidden', 'toast-success', 'toast-error');
+    toast.classList.add(kind === 'error' ? 'toast-error' : 'toast-success');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 5000);
+  }
+
+  function hideToast() {
+    const toast = el('app-toast');
+    if (toast) toast.classList.add('hidden');
+  }
+
+  function setView(viewName) {
+    activeView = viewName;
+    const views = {
+      test: el('view-test'),
+      history: el('view-history'),
+      leaderboard: el('view-leaderboard'),
+      auth: el('view-auth'),
+    };
+    Object.entries(views).forEach(([key, node]) => {
+      if (node) node.classList.toggle('hidden', key !== viewName);
+    });
+
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      const isMatch = btn.dataset.view === viewName;
+      btn.classList.toggle('active', isMatch);
+      if (isMatch) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+
+    DOM.resultsOverlay.classList.add('hidden');
+
+    if (viewName === 'test') {
+      requestAnimationFrame(() => DOM.typingInput.focus());
+    } else if (viewName === 'auth') {
+      updatePendingBanner();
+      const focusTarget = authMode === 'signup' ? el('auth-username') : el('auth-email');
+      if (focusTarget) requestAnimationFrame(() => focusTarget.focus());
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    const isSignup = mode === 'signup';
+    const tabSignup = el('auth-tab-signup');
+    const tabLogin = el('auth-tab-login');
+    const usernameGroup = el('auth-username-group');
+    const heading = el('auth-heading');
+    const subheading = el('auth-subheading');
+    const submitBtn = el('auth-submit-btn');
+    const pwHint = el('auth-pw-hint');
+    const pwInput = el('auth-password');
+
+    if (tabSignup) {
+      tabSignup.classList.toggle('active', isSignup);
+      tabSignup.setAttribute('aria-selected', String(isSignup));
+    }
+    if (tabLogin) {
+      tabLogin.classList.toggle('active', !isSignup);
+      tabLogin.setAttribute('aria-selected', String(!isSignup));
+    }
+    if (usernameGroup) usernameGroup.classList.toggle('hidden', !isSignup);
+    if (pwHint) pwHint.classList.toggle('hidden', !isSignup);
+    if (heading) {
+      heading.innerHTML = isSignup
+        ? 'Create your <span class="title-accent">account</span>.'
+        : 'Welcome <span class="title-accent">back</span>.';
+    }
+    if (subheading) {
+      subheading.textContent = isSignup
+        ? 'Save every typing test, track your stats, and climb the Top 10.'
+        : 'Log in to view your history and save new personal bests.';
+    }
+    if (submitBtn) submitBtn.textContent = isSignup ? 'Create Account' : 'Log In';
+    if (pwInput) {
+      pwInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+      pwInput.placeholder = isSignup ? 'At least 6 characters' : 'Enter your password';
+    }
+    setAuthError(null);
+  }
+
+  function setAuthError(message) {
+    const errEl = el('auth-error');
+    if (!errEl) return;
+    if (message) {
+      errEl.textContent = message;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+
+  function updatePendingBanner() {
+    const note = el('auth-pending-note');
+    if (!note) return;
+    if (pendingScore) {
+      note.innerHTML = `Sign up or log in to save your recent <strong>${pendingScore.wpm} WPM (${pendingScore.accuracy}% accuracy)</strong> test.`;
+      note.classList.remove('hidden');
+    } else {
+      note.classList.add('hidden');
+    }
+  }
+
+  function renderHeaderAuth() {
+    const loginBtn = el('btn-auth-open');
+    const userControls = el('header-user-controls');
+    const usernameText = el('header-username-text');
+    const historyUsernameBar = el('history-username-bar');
+    const historyUsernameLabel = el('history-username-label');
+
+    if (currentUser) {
+      if (loginBtn) loginBtn.classList.add('hidden');
+      if (userControls) userControls.classList.remove('hidden');
+      if (usernameText) usernameText.textContent = '@' + (currentUsername || 'typist');
+      if (historyUsernameBar) historyUsernameBar.classList.remove('hidden');
+      if (historyUsernameLabel) historyUsernameLabel.textContent = '@' + (currentUsername || 'typist');
+    } else {
+      if (loginBtn) loginBtn.classList.remove('hidden');
+      if (userControls) userControls.classList.add('hidden');
+      if (historyUsernameBar) historyUsernameBar.classList.add('hidden');
+    }
+  }
+
+  function getCloudPb() {
+    if (!currentUser || userScores.length === 0) return null;
+    let best = userScores[0];
+    for (let i = 1; i < userScores.length; i += 1) {
+      if (
+        userScores[i].wpm > best.wpm ||
+        (userScores[i].wpm === best.wpm && userScores[i].accuracy > best.accuracy)
+      ) {
+        best = userScores[i];
+      }
+    }
+    return { wpm: best.wpm, accuracy: best.accuracy };
+  }
+
+  function renderHistory() {
+    const loggedOutEl = el('history-logged-out');
+    const loggedInEl = el('history-logged-in');
+    const listEl = el('history-list');
+    const bestEl = el('hist-best-wpm');
+    const avgEl = el('hist-avg-wpm');
+    const countEl = el('hist-tests-count');
+    const accEl = el('hist-avg-acc');
+    const metaEl = el('hist-records-meta');
+
+    if (!currentUser) {
+      if (loggedOutEl) loggedOutEl.classList.remove('hidden');
+      if (loggedInEl) loggedInEl.classList.add('hidden');
+      return;
+    }
+
+    if (loggedOutEl) loggedOutEl.classList.add('hidden');
+    if (loggedInEl) loggedInEl.classList.remove('hidden');
+
+    const total = userScores.length;
+    const bestWpm = total > 0 ? Math.max(...userScores.map((s) => Number(s.wpm) || 0)) : 0;
+    const avgWpm =
+      total > 0
+        ? Math.round(userScores.reduce((sum, s) => sum + (Number(s.wpm) || 0), 0) / total)
+        : 0;
+    const avgAcc =
+      total > 0
+        ? Math.round(userScores.reduce((sum, s) => sum + (Number(s.accuracy) || 0), 0) / total)
+        : 0;
+
+    if (bestEl) bestEl.textContent = String(bestWpm);
+    if (avgEl) avgEl.textContent = String(avgWpm);
+    if (countEl) countEl.textContent = String(total);
+    if (accEl) accEl.textContent = avgAcc + '%';
+    if (metaEl) metaEl.textContent = `${total} ${total === 1 ? 'record' : 'records'}`;
+
+    if (!listEl) return;
+
+    if (total === 0) {
+      listEl.innerHTML = `
+        <div class="empty-panel compact">
+          <h3 class="empty-title">No saved tests yet</h3>
+          <p class="empty-desc">Finish your first typing sprint and your WPM, accuracy, and date will be saved here.</p>
+          <button type="button" class="action-btn primary btn-compact" data-go-view="test">Start Typing</button>
+        </div>
+      `;
+      return;
+    }
+
+    const headRow = `
+      <div class="record-row record-head history-grid" aria-hidden="true">
+        <span>WPM</span>
+        <span>Accuracy</span>
+        <span>Mode</span>
+        <span>Date</span>
+        <span>Action</span>
+      </div>
+    `;
+
+    const rowsHtml = userScores
+      .map((score) => {
+        const safeId = escHtml(score.id);
+        const modeLabel = score.mode === 'quotes' ? 'Quote' : score.mode === 'code' ? 'Code' : 'Time';
+        const durLabel = `${score.durationSeconds || 30}s`;
+        return `
+          <div class="record-row history-grid">
+            <div class="history-wpm-cell mono-strong">${Number(score.wpm) || 0} WPM</div>
+            <div class="history-meta-group">
+              <span class="mono-sub">${Number(score.accuracy) || 0}%</span>
+              <span class="mode-badge">${modeLabel} · ${durLabel}</span>
+              <span class="date-cell">${escHtml(formatDate(score.createdAt))}</span>
+            </div>
+            <div class="history-action-cell">
+              <button
+                type="button"
+                class="btn-delete-score"
+                data-delete-score="${safeId}"
+                aria-label="Delete ${Number(score.wpm) || 0} WPM test"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.innerHTML = headRow + rowsHtml;
+  }
+
+  function renderLeaderboard() {
+    const listEl = el('leaderboard-list');
+    if (!listEl) return;
+
+    if (leaderboardEntries.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-panel compact">
+          <h3 class="empty-title">The leaderboard is wide open</h3>
+          <p class="empty-desc">Sign in and complete a typing sprint to claim the #1 spot.</p>
+          <button type="button" class="action-btn primary btn-compact" data-go-view="test">Take the First Test</button>
+        </div>
+      `;
+      return;
+    }
+
+    const headRow = `
+      <div class="record-row record-head lb-grid" aria-hidden="true">
+        <span>Rank</span>
+        <span>Player</span>
+        <span>Best WPM</span>
+        <span class="lb-col-acc">Accuracy</span>
+        <span class="lb-col-tests">Tests</span>
+      </div>
+    `;
+
+    const rowsHtml = leaderboardEntries
+      .map((entry, idx) => {
+        const rank = idx + 1;
+        const rankCls = rank <= 3 ? `rank-${rank}` : '';
+        const isMe = Boolean(currentUser && entry.ownerId === currentUser.uid);
+        const safeName = escHtml(entry.username || 'typist');
+        return `
+          <div class="record-row lb-grid ${isMe ? 'lb-row-me' : ''}">
+            <div><span class="rank-badge ${rankCls}">#${rank}</span></div>
+            <div class="lb-player-cell">
+              <span class="lb-player-name">@${safeName}</span>
+              ${isMe ? '<span class="you-pill">You</span>' : ''}
+            </div>
+            <div class="mono-strong">${Number(entry.bestWpm) || 0} WPM</div>
+            <div class="mono-sub lb-col-acc">${Number(entry.bestAccuracy) || 0}%</div>
+            <div class="mono-sub lb-col-tests">${Number(entry.testsCount) || 1}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.innerHTML = headRow + rowsHtml;
+  }
+
+  async function onTestCompleted(result) {
+    const statusBadge = el('res-save-status');
+    const saveCta = el('res-save-cta');
+
+    if (!currentUser || !window.TypeFlowCloud) {
+      pendingScore = result;
+      if (statusBadge) statusBadge.classList.add('hidden');
+      if (saveCta) saveCta.classList.remove('hidden');
+      return;
+    }
+
+    pendingScore = null;
+    if (saveCta) saveCta.classList.add('hidden');
+    if (statusBadge) {
+      statusBadge.textContent = 'Saving score…';
+      statusBadge.classList.remove('hidden');
+    }
+
+    try {
+      const uname = currentUsername || window.TypeFlowCloud.buildFallbackUsername(currentUser);
+      await window.TypeFlowCloud.recordTypingScore(currentUser.uid, uname, result);
+      if (statusBadge) statusBadge.textContent = 'Saved to My History';
+    } catch (err) {
+      if (statusBadge) statusBadge.textContent = 'Save failed';
+      showToast('Could not save score: ' + (err.message || err), 'error');
+    }
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    if (!window.TypeFlowCloud) {
+      setAuthError('Cloud services are still loading. Please try again in a moment.');
+      return;
+    }
+
+    const email = (el('auth-email')?.value || '').trim();
+    const password = el('auth-password')?.value || '';
+    const username = (el('auth-username')?.value || '').trim();
+    const submitBtn = el('auth-submit-btn');
+
+    setAuthError(null);
+
+    if (authMode === 'signup') {
+      const uErr = window.TypeFlowCloud.validateUsername(username);
+      if (uErr) {
+        setAuthError(uErr);
+        return;
+      }
+      if (password.length < 6) {
+        setAuthError('Password must be at least 6 characters.');
+        return;
+      }
+    }
+
+    if (!email) {
+      setAuthError('Please enter your email address.');
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = authMode === 'signup' ? 'Creating account…' : 'Logging in…';
+    }
+
+    try {
+      if (authMode === 'signup') {
+        await window.TypeFlowCloud.signUpWithEmail(email, password, username);
+        showToast(`Welcome, @${username}! Your account is ready.`, 'success');
+      } else {
+        await window.TypeFlowCloud.logInWithEmail(email, password);
+        showToast('Logged in successfully.', 'success');
+      }
+      el('auth-form')?.reset();
+      if (!pendingScore) {
+        setView('test');
+      }
+    } catch (err) {
+      setAuthError(window.TypeFlowCloud.formatAuthError(err));
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = authMode === 'signup' ? 'Create Account' : 'Log In';
+      }
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    if (!window.TypeFlowCloud) return;
+    setAuthError(null);
+    const btn = el('btn-google-signin');
+    if (btn) btn.disabled = true;
+
+    try {
+      const res = await window.TypeFlowCloud.logInWithGoogle();
+      if (res) {
+        showToast('Signed in with Google.', 'success');
+        if (!pendingScore) setView('test');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        msg.includes('auth/popup-blocked') ||
+        msg.includes('auth/popup-closed-by-user') ||
+        msg.includes('auth/cancelled-popup-request') ||
+        msg.includes('auth/unauthorized-domain')
+      ) {
+        showStandaloneBox();
+      }
+      setAuthError(window.TypeFlowCloud.formatAuthError(err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function showStandaloneBox() {
+    const box = el('auth-standalone-box');
+    const link = el('auth-standalone-link');
+    if (box && link && window.TypeFlowCloud) {
+      link.href = window.TypeFlowCloud.getStandaloneBrowserUrl();
+      box.classList.remove('hidden');
+    }
+  }
+
+  async function handleLogout() {
+    if (!window.TypeFlowCloud) return;
+    try {
+      await window.TypeFlowCloud.logOutUser();
+      pendingScore = null;
+      showToast('You have been logged out.', 'success');
+      setView('test');
+    } catch (err) {
+      showToast('Log out failed: ' + (err.message || err), 'error');
+    }
+  }
+
+  async function handleDeleteScore(scoreId, btnEl) {
+    if (!currentUser || !window.TypeFlowCloud) return;
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Deleting…';
+    }
+    try {
+      const uname = currentUsername || window.TypeFlowCloud.buildFallbackUsername(currentUser);
+      await window.TypeFlowCloud.deleteTypingScore(scoreId, currentUser.uid, uname);
+      showToast('Test deleted from your history.', 'success');
+    } catch (err) {
+      showToast('Could not delete test: ' + (err.message || err), 'error');
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Delete';
+      }
+    }
+  }
+
+  function bindCloud() {
+    if (cloudReady || !window.TypeFlowCloud) return;
+    cloudReady = true;
+
+    const Cloud = window.TypeFlowCloud;
+    Cloud.normalizeLocalhostForAuth();
+
+    if (window.self !== window.top) {
+      showStandaloneBox();
+    }
+
+    // Public Top 10 Leaderboard (always visible, even logged out)
+    unsubLeaderboard = Cloud.subscribeLeaderboard(
+      (entries) => {
+        leaderboardEntries = entries;
+        renderLeaderboard();
+      },
+      (errText) => {
+        const listEl = el('leaderboard-list');
+        if (listEl) {
+          listEl.innerHTML = `<div class="empty-panel compact"><p class="empty-desc">Could not load leaderboard.</p></div>`;
+        }
+        console.error(errText);
+      }
+    );
+
+    Cloud.watchAuthState(async (user) => {
+      if (unsubScores) {
+        unsubScores();
+        unsubScores = null;
+      }
+
+      currentUser = user;
+
+      if (!user) {
+        currentUsername = '';
+        userScores = [];
+        renderHeaderAuth();
+        renderHistory();
+        renderLeaderboard();
+        updatePbRibbon();
+        return;
+      }
+
+      currentUsername = Cloud.buildFallbackUsername(user);
+      renderHeaderAuth();
+
+      try {
+        const profile = await Cloud.ensureUserProfile(user);
+        currentUsername = profile.username;
+        renderHeaderAuth();
+      } catch (err) {
+        console.error('Profile sync error:', err);
+      }
+
+      unsubScores = Cloud.subscribeUserScores(
+        user.uid,
+        (scores) => {
+          userScores = scores;
+          renderHistory();
+          updatePbRibbon();
+        },
+        (errText) => {
+          showToast('Could not load history.', 'error');
+          console.error(errText);
+        }
+      );
+
+      renderLeaderboard();
+
+      if (pendingScore) {
+        const toSave = pendingScore;
+        pendingScore = null;
+        updatePendingBanner();
+        try {
+          await Cloud.recordTypingScore(user.uid, currentUsername, toSave);
+          showToast(`Saved your ${toSave.wpm} WPM (${toSave.accuracy}% accuracy) test to My History!`, 'success');
+          setView('history');
+        } catch (err) {
+          showToast('Could not save your pending score: ' + (err.message || err), 'error');
+        }
+      }
+    });
+  }
+
+  function init() {
+    // Logo returns to Test view
+    const logo = document.querySelector('.logo');
+    if (logo) {
+      logo.addEventListener('click', (e) => {
+        e.preventDefault();
+        setView('test');
+      });
+    }
+
+    // Primary & mobile nav tabs
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    // Delegated "go to view" and "delete score" buttons inside dynamic lists
+    document.addEventListener('click', (e) => {
+      const goBtn = e.target.closest('[data-go-view]');
+      if (goBtn) {
+        setView(goBtn.dataset.goView);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-score]');
+      if (delBtn) {
+        handleDeleteScore(delBtn.dataset.deleteScore, delBtn);
+      }
+    });
+
+    // Header auth buttons
+    el('btn-auth-open')?.addEventListener('click', () => {
+      setAuthMode('login');
+      setView('auth');
+    });
+    el('header-username-btn')?.addEventListener('click', () => setView('history'));
+    el('btn-logout')?.addEventListener('click', handleLogout);
+    el('history-login-cta')?.addEventListener('click', () => {
+      setAuthMode('signup');
+      setView('auth');
+    });
+    el('res-btn-save-auth')?.addEventListener('click', () => {
+      setAuthMode('signup');
+      setView('auth');
+    });
+
+    // Toast close
+    el('app-toast-close')?.addEventListener('click', hideToast);
+
+    // Auth form & tabs
+    el('auth-tab-signup')?.addEventListener('click', () => setAuthMode('signup'));
+    el('auth-tab-login')?.addEventListener('click', () => setAuthMode('login'));
+    el('auth-form')?.addEventListener('submit', handleAuthSubmit);
+    el('btn-google-signin')?.addEventListener('click', handleGoogleSignIn);
+
+    el('auth-pw-toggle')?.addEventListener('click', () => {
+      const pw = el('auth-password');
+      const toggle = el('auth-pw-toggle');
+      if (!pw || !toggle) return;
+      const showing = pw.type === 'text';
+      pw.type = showing ? 'password' : 'text';
+      toggle.textContent = showing ? 'Show' : 'Hide';
+      toggle.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    });
+
+    // Inline username editing in My History
+    el('btn-edit-username')?.addEventListener('click', () => {
+      const form = el('username-edit-form');
+      const input = el('username-edit-input');
+      const btn = el('btn-edit-username');
+      if (input) input.value = currentUsername;
+      if (form) form.classList.remove('hidden');
+      if (btn) btn.classList.add('hidden');
+      input?.focus();
+    });
+
+    el('btn-cancel-username')?.addEventListener('click', () => {
+      el('username-edit-form')?.classList.add('hidden');
+      el('btn-edit-username')?.classList.remove('hidden');
+    });
+
+    el('username-edit-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentUser || !window.TypeFlowCloud) return;
+      const input = el('username-edit-input');
+      const nextName = (input?.value || '').trim();
+      const err = window.TypeFlowCloud.validateUsername(nextName);
+      if (err) {
+        showToast(err, 'error');
+        return;
+      }
+      try {
+        const updated = await window.TypeFlowCloud.updateUsernameEverywhere(currentUser.uid, nextName);
+        currentUsername = updated.username;
+        renderHeaderAuth();
+        el('username-edit-form')?.classList.add('hidden');
+        el('btn-edit-username')?.classList.remove('hidden');
+        showToast(`Username updated to @${currentUsername}.`, 'success');
+      } catch (updateErr) {
+        showToast('Could not update username: ' + (updateErr.message || updateErr), 'error');
+      }
+    });
+
+    renderHeaderAuth();
+    renderHistory();
+
+    if (window.TypeFlowCloud) {
+      bindCloud();
+    } else {
+      window.addEventListener('typeflow-cloud-ready', bindCloud, { once: true });
+    }
+  }
+
+  return {
+    init,
+    setView,
+    getActiveView: () => activeView,
+    getCloudPb,
+    onTestCompleted,
+  };
+})();
 
 /* ═══════════════════════════════════════════════════
    INITIALISE APPLICATION
@@ -857,6 +1572,9 @@ function init() {
 
   // Register all event listeners ONCE
   registerListeners();
+
+  // Initialize Week 4 Accounts, History & Leaderboard
+  Week4App.init();
 
   // Load initial passage
   const p = pickPassage();

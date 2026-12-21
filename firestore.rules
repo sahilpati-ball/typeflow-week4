@@ -1,0 +1,164 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection users (ID: Firebase Auth UID) -> fields: ownerId (string, required, immutable, <= 128),
+//   username (string, required, 2..24 matching ^[a-zA-Z0-9_.-]+$),
+//   createdAt (string ISO-8601, required, immutable, 10..40), updatedAt (string ISO-8601, required, 10..40).
+// - Collection scores (ID: auto-generated) -> fields: ownerId (string, required, immutable, <= 128),
+//   username (string, required, 2..24), wpm (number, 0..400), rawWpm (number, 0..500),
+//   accuracy (number, 0..100), durationSeconds (number in [15, 30, 60, 120]),
+//   correctChars (number, 0..10000), incorrectChars (number, 0..10000),
+//   mode (string in ['words', 'quotes', 'code']), createdAt (string ISO-8601, required, 10..40).
+// - Collection leaderboard (ID: Firebase Auth UID) -> public non-PII summary fields:
+//   ownerId (string, required, immutable, <= 128), username (string, required, 2..24),
+//   bestWpm (number, 0..400), bestAccuracy (number, 0..100),
+//   testsCount (number, 1..100000), updatedAt (string ISO-8601, required, 10..40).
+//
+// Access Matrix:
+// - users/{userId} -> get: owner; list: denied; create: owner (ownerId == userId);
+//   update: owner (ownerId, createdAt immutable); delete: owner.
+// - scores/{scoreId} -> get/list: authenticated owner (resource.data.ownerId == request.auth.uid);
+//   create: authenticated owner (request.resource.data.ownerId == request.auth.uid);
+//   update: denied (scores are immutable); delete: authenticated owner.
+// - leaderboard/{userId} -> get/list: public (explicitly required public Top 10 leaderboard, usernames only, no PII);
+//   create: owner (ownerId == userId); update: owner (ownerId immutable); delete: owner.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidIsoString(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isValidUsername(val) {
+      return val is string
+        && val.size() >= 2
+        && val.size() <= 24
+        && val.matches("^[a-zA-Z0-9_.-]+$");
+    }
+
+    function isValidMode(val) {
+      return val is string && val in ['words', 'quotes', 'code'];
+    }
+
+    function isValidDuration(val) {
+      return val is number && val in [15, 30, 60, 120];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'username', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'username', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && isValidUsername(data.username)
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidTypingScore(data) {
+      return data.keys().hasAll([
+          'ownerId', 'username', 'wpm', 'rawWpm', 'accuracy',
+          'durationSeconds', 'correctChars', 'incorrectChars', 'mode', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'username', 'wpm', 'rawWpm', 'accuracy',
+          'durationSeconds', 'correctChars', 'incorrectChars', 'mode', 'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && isValidUsername(data.username)
+        && data.wpm is number
+        && data.wpm >= 0
+        && data.wpm <= 400
+        && data.rawWpm is number
+        && data.rawWpm >= 0
+        && data.rawWpm <= 500
+        && data.accuracy is number
+        && data.accuracy >= 0
+        && data.accuracy <= 100
+        && isValidDuration(data.durationSeconds)
+        && data.correctChars is number
+        && data.correctChars >= 0
+        && data.correctChars <= 10000
+        && data.incorrectChars is number
+        && data.incorrectChars >= 0
+        && data.incorrectChars <= 10000
+        && isValidMode(data.mode)
+        && isValidIsoString(data.createdAt);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'username', 'bestWpm', 'bestAccuracy', 'testsCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'username', 'bestWpm', 'bestAccuracy', 'testsCount', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() > 0
+        && data.ownerId.size() <= 128
+        && isValidUsername(data.username)
+        && data.bestWpm is number
+        && data.bestWpm >= 0
+        && data.bestWpm <= 400
+        && data.bestAccuracy is number
+        && data.bestAccuracy >= 0
+        && data.bestAccuracy <= 100
+        && data.testsCount is number
+        && data.testsCount >= 1
+        && data.testsCount <= 100000
+        && isValidIsoString(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /scores/{scoreId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidTypingScore(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /leaderboard/{userId} {
+      allow get, list: if true;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidLeaderboardEntry(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

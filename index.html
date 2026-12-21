@@ -35,6 +35,12 @@
         </span>
       </div>
 
+      <nav class="primary-nav" aria-label="Primary views">
+        <button type="button" class="nav-pill active" id="nav-test" data-view="test" aria-current="page">Test</button>
+        <button type="button" class="nav-pill" id="nav-history" data-view="history">My History</button>
+        <button type="button" class="nav-pill" id="nav-leaderboard" data-view="leaderboard">Leaderboard</button>
+      </nav>
+
       <nav class="header-actions" aria-label="Application controls">
         <button id="btn-sound" class="icon-btn" title="Toggle sound (S)" aria-label="Toggle sound" aria-pressed="true">
           <span class="icon-sound-on" aria-hidden="true">
@@ -74,12 +80,37 @@
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
         </button>
+
+        <button type="button" id="btn-auth-open" class="auth-header-btn">Log In</button>
+
+        <div id="header-user-controls" class="header-user-controls hidden">
+          <button type="button" id="header-username-btn" class="user-chip" title="Open My History">
+            <span class="user-chip-dot" aria-hidden="true"></span>
+            <span id="header-username-text">@typist</span>
+          </button>
+          <button type="button" id="btn-logout" class="icon-btn logout-btn" title="Log out" aria-label="Log out">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+        </div>
       </nav>
     </div>
   </header>
 
   <!-- ===== MAIN APP ===== -->
   <main class="app-main" id="top">
+
+    <!-- Toast Notification Banner -->
+    <div id="app-toast" class="app-toast hidden" role="alert" aria-live="polite">
+      <span id="app-toast-text"></span>
+      <button type="button" id="app-toast-close" class="toast-close" aria-label="Dismiss message">&times;</button>
+    </div>
+
+    <!-- ===== VIEW 1: TYPING TEST ===== -->
+    <div id="view-test" class="view-panel">
 
     <!-- ===== HERO HEADLINE (compact, unobtrusive) ===== -->
     <section class="intro-strip" aria-label="Overview">
@@ -243,6 +274,169 @@
       </button>
     </section>
 
+    </div><!-- /#view-test -->
+
+    <!-- ===== VIEW 2: MY HISTORY ===== -->
+    <section id="view-history" class="view-panel hidden" aria-label="My History">
+      <div class="view-header">
+        <div>
+          <h2 class="intro-title">My <span class="title-accent">History</span></h2>
+          <p class="intro-subtitle" id="history-subtitle">Track every saved sprint, personal best, and average pace.</p>
+          <div id="history-username-bar" class="username-bar hidden">
+            <span class="username-display">Signed in as <strong id="history-username-label">@typist</strong></span>
+            <button type="button" id="btn-edit-username" class="text-link-btn">Edit username</button>
+            <form id="username-edit-form" class="username-edit-form hidden">
+              <input type="text" id="username-edit-input" class="tf-input tf-input-sm" maxlength="24" placeholder="new_username" aria-label="Edit username" />
+              <button type="submit" class="action-btn primary btn-compact">Save</button>
+              <button type="button" id="btn-cancel-username" class="action-btn secondary btn-compact">Cancel</button>
+            </form>
+          </div>
+        </div>
+        <button type="button" class="action-btn primary btn-compact" data-go-view="test">New Test</button>
+      </div>
+
+      <!-- Logged-out state -->
+      <div id="history-logged-out" class="surface-card empty-panel">
+        <div class="empty-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <polyline points="16 11 18 13 22 9" />
+          </svg>
+        </div>
+        <h3 class="empty-title">Log in to view your history</h3>
+        <p class="empty-desc">Create an account or log in to remember every score, view your best and average WPM, and appear on the leaderboard.</p>
+        <button type="button" id="history-login-cta" class="action-btn primary">Sign Up / Log In</button>
+      </div>
+
+      <!-- Logged-in state -->
+      <div id="history-logged-in" class="view-stack hidden">
+        <div class="stats-bar">
+          <div class="stat-item stat-wpm">
+            <span class="stat-label">Best WPM</span>
+            <div class="stat-value-row">
+              <span class="stat-value" id="hist-best-wpm">0</span>
+              <span class="stat-unit">WPM</span>
+            </div>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Average WPM</span>
+            <div class="stat-value-row">
+              <span class="stat-value" id="hist-avg-wpm">0</span>
+              <span class="stat-unit">WPM</span>
+            </div>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Tests Done</span>
+            <div class="stat-value-row">
+              <span class="stat-value" id="hist-tests-count">0</span>
+            </div>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Avg Accuracy</span>
+            <div class="stat-value-row">
+              <span class="stat-value" id="hist-avg-acc">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface-card list-card">
+          <div class="list-card-header">
+            <h3 class="list-card-title">Past Tests</h3>
+            <span class="list-card-meta" id="hist-records-meta">0 records</span>
+          </div>
+          <div id="history-list" class="records-list">
+            <div class="empty-panel compact"><p class="empty-desc">Loading your tests…</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW 3: LEADERBOARD ===== -->
+    <section id="view-leaderboard" class="view-panel hidden" aria-label="Public Top 10 Leaderboard">
+      <div class="view-header">
+        <div>
+          <h2 class="intro-title">Top 10 <span class="title-accent">Leaderboard</span></h2>
+          <p class="intro-subtitle">Fastest players by personal best WPM — usernames only, visible to everyone.</p>
+        </div>
+        <button type="button" class="action-btn primary btn-compact" data-go-view="test">Beat the Board</button>
+      </div>
+
+      <div class="surface-card list-card">
+        <div class="list-card-header">
+          <h3 class="list-card-title">Global Top 10</h3>
+          <span class="list-card-meta">Live rankings</span>
+        </div>
+        <div id="leaderboard-list" class="records-list">
+          <div class="empty-panel compact"><p class="empty-desc">Loading leaderboard…</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW 4: AUTH (SIGN UP / LOG IN) ===== -->
+    <section id="view-auth" class="view-panel hidden" aria-label="Account sign up and log in">
+      <div class="auth-shell">
+        <div class="view-header auth-head">
+          <div>
+            <h2 class="intro-title" id="auth-heading">Create your <span class="title-accent">account</span>.</h2>
+            <p class="intro-subtitle" id="auth-subheading">Save every typing test, track your stats, and climb the Top 10.</p>
+          </div>
+        </div>
+
+        <div class="surface-card auth-card">
+          <div id="auth-pending-note" class="pending-banner hidden" role="status"></div>
+
+          <div class="segmented-control auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" id="auth-tab-signup" class="seg-btn active" role="tab" aria-selected="true">Sign Up</button>
+            <button type="button" id="auth-tab-login" class="seg-btn" role="tab" aria-selected="false">Log In</button>
+          </div>
+
+          <form id="auth-form" class="auth-form" novalidate>
+            <div class="form-field" id="auth-username-group">
+              <label for="auth-username">Username</label>
+              <input id="auth-username" type="text" class="tf-input" placeholder="e.g. swift_typist" maxlength="24" autocomplete="username" required />
+              <span class="field-hint">Shown publicly on the leaderboard (2–24 chars: letters, numbers, . _ -).</span>
+            </div>
+
+            <div class="form-field">
+              <label for="auth-email">Email</label>
+              <input id="auth-email" type="email" class="tf-input" placeholder="you@example.com" autocomplete="email" required />
+            </div>
+
+            <div class="form-field">
+              <label for="auth-password">Password</label>
+              <div class="pw-wrap">
+                <input id="auth-password" type="password" class="tf-input" placeholder="At least 6 characters" minlength="6" autocomplete="new-password" required />
+                <button type="button" id="auth-pw-toggle" class="pw-toggle" aria-label="Show password">Show</button>
+              </div>
+              <span class="field-hint" id="auth-pw-hint">No email confirmation needed — start right away.</span>
+            </div>
+
+            <div id="auth-error" class="form-error hidden" role="alert"></div>
+
+            <button type="submit" id="auth-submit-btn" class="action-btn primary auth-submit-btn">Create Account</button>
+          </form>
+
+          <div class="auth-divider"><span>or</span></div>
+
+          <button type="button" id="btn-google-signin" class="action-btn secondary auth-submit-btn">
+            <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24Z" />
+              <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.09Z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.09c.95-2.85 3.6-4.96 6.72-4.96Z" />
+            </svg>
+            <span>Sign in with Google</span>
+          </button>
+
+          <div id="auth-standalone-box" class="standalone-box hidden">
+            <span>Google Sign-In popups work best in a standalone browser tab:</span>
+            <a id="auth-standalone-link" href="#" target="_blank" rel="noopener noreferrer" class="action-btn secondary btn-compact">Open in Browser to Sign In</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- ===== RESULTS OVERLAY ===== -->
@@ -252,14 +446,17 @@
 
       <div class="results-header">
         <h2 id="results-title" class="results-title">Test Complete</h2>
-        <div class="results-pb-badge hidden" id="results-pb-badge">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-            <path d="M4 22h16" />
-            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-          </svg>
-          <span>New Personal Best</span>
+        <div class="results-badges-row">
+          <div class="results-pb-badge hidden" id="results-pb-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+              <path d="M4 22h16" />
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+            </svg>
+            <span>New Personal Best</span>
+          </div>
+          <div class="results-save-badge hidden" id="res-save-status">Saved to My History</div>
         </div>
       </div>
 
@@ -272,6 +469,11 @@
         <div class="res-acc-meter" aria-hidden="true">
           <div class="res-acc-fill" id="res-acc-fill"></div>
         </div>
+      </div>
+
+      <div id="res-save-cta" class="res-save-cta hidden">
+        <span>Sign up or log in to save this score and join the Top 10 Leaderboard.</span>
+        <button type="button" id="res-btn-save-auth" class="action-btn primary btn-compact">Sign Up / Log In</button>
       </div>
 
       <div class="results-stats-grid">
@@ -343,6 +545,33 @@
     </div>
   </div>
 
+  <!-- ===== MOBILE BOTTOM NAVIGATION ===== -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="mobile-nav-tab active" data-view="test">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="3" />
+        <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10" />
+      </svg>
+      <span>Test</span>
+    </button>
+    <button type="button" class="mobile-nav-tab" data-view="history">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <polyline points="12 7 12 12 15 15" />
+      </svg>
+      <span>My History</span>
+    </button>
+    <button type="button" class="mobile-nav-tab" data-view="leaderboard">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+        <path d="M4 22h16" />
+        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+      </svg>
+      <span>Leaderboard</span>
+    </button>
+  </nav>
+
   <!-- ===== FOOTER ===== -->
   <footer class="app-footer">
     <span>TypeFlow &copy; 2026</span>
@@ -350,6 +579,7 @@
     <span>Press <kbd>?</kbd> for shortcuts</span>
   </footer>
 
+  <script type="module" src="firebase-cloud.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
