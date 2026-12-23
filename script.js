@@ -177,7 +177,11 @@ const State = {
   errors:        0,
 
   // Personal best  { wpm, accuracy }
-  pb: null
+  pb: null,
+
+  // Latest finished test snapshot for AI Coach
+  lastResult: null,
+  coachBusy: false
 };
 
 /* ═══════════════════════════════════════════════════
@@ -230,6 +234,16 @@ const DOM = {
   resPerformance:    document.getElementById('res-performance'),
   resBtnAgain:       document.getElementById('res-btn-again'),
   resBtnNext:        document.getElementById('res-btn-next'),
+
+  resBtnCoach:       document.getElementById('res-btn-coach'),
+  resBtnCoachLabel:  document.getElementById('res-btn-coach-label'),
+  coachPanel:        document.getElementById('coach-panel'),
+  coachLoading:      document.getElementById('coach-loading'),
+  coachError:        document.getElementById('coach-error'),
+  coachErrorText:    document.getElementById('coach-error-text'),
+  coachResult:       document.getElementById('coach-result'),
+  coachKeysGrid:     document.getElementById('coach-keys-grid'),
+  coachTipText:      document.getElementById('coach-tip-text'),
 
   shortcutsModal:    document.getElementById('shortcuts-modal'),
   shortcutsClose:    document.getElementById('shortcuts-close')
@@ -513,6 +527,7 @@ function resetTypingState() {
 
   DOM.body.classList.remove('test-running', 'test-done');
   DOM.resultsOverlay.classList.add('hidden');
+  resetCoachPanel();
   updateArenaMeta();
   updateProgressUI();
 }
@@ -558,6 +573,14 @@ function endTest() {
     if (!cloudPb) LS.save(State.pb);
     isNewPb = true;
   }
+
+  // Save snapshot for Week 5 AI Coach (WPM & accuracy calculated here, not by AI)
+  State.lastResult = {
+    passage: State.passage,
+    typed: State.typed,
+    wpm,
+    accuracy
+  };
 
   updatePbRibbon();
   showResults({ wpm, accuracy, errors, correctChars, totalTyped, isNewPb });
@@ -608,8 +631,146 @@ function showResults({ wpm, accuracy, errors, correctChars, totalTyped, isNewPb 
     DOM.resultsPbBadge.classList.add('hidden');
   }
 
+  resetCoachPanel();
   DOM.resultsOverlay.classList.remove('hidden');
   DOM.resBtnAgain.focus();
+}
+
+/* ═══════════════════════════════════════════════════
+   WEEK 5 — AI COACH (calls /api/coach on Vercel)
+   ═══════════════════════════════════════════════════ */
+function resetCoachPanel() {
+  State.coachBusy = false;
+  if (!DOM.coachPanel) return;
+  DOM.coachPanel.classList.add('hidden');
+  DOM.coachLoading?.classList.add('hidden');
+  DOM.coachError?.classList.add('hidden');
+  DOM.coachResult?.classList.add('hidden');
+  if (DOM.coachKeysGrid) DOM.coachKeysGrid.innerHTML = '';
+  if (DOM.coachTipText) DOM.coachTipText.textContent = '';
+  if (DOM.coachErrorText) DOM.coachErrorText.textContent = '';
+  if (DOM.resBtnCoach) DOM.resBtnCoach.disabled = false;
+  if (DOM.resBtnCoachLabel) DOM.resBtnCoachLabel.textContent = 'Ask AI Coach';
+}
+
+function showCoachLoading() {
+  if (!DOM.coachPanel) return;
+  DOM.coachPanel.classList.remove('hidden');
+  DOM.coachLoading?.classList.remove('hidden');
+  DOM.coachError?.classList.add('hidden');
+  DOM.coachResult?.classList.add('hidden');
+  if (DOM.resBtnCoach) DOM.resBtnCoach.disabled = true;
+  if (DOM.resBtnCoachLabel) DOM.resBtnCoachLabel.textContent = 'Coaching…';
+}
+
+function showCoachError(message) {
+  if (!DOM.coachPanel) return;
+  DOM.coachPanel.classList.remove('hidden');
+  DOM.coachLoading?.classList.add('hidden');
+  DOM.coachResult?.classList.add('hidden');
+  DOM.coachError?.classList.remove('hidden');
+  if (DOM.coachErrorText) {
+    DOM.coachErrorText.textContent =
+      message || 'AI Coach is unavailable right now. Please try again.';
+  }
+  if (DOM.resBtnCoach) DOM.resBtnCoach.disabled = false;
+  if (DOM.resBtnCoachLabel) DOM.resBtnCoachLabel.textContent = 'Retry AI Coach';
+}
+
+function isValidCoachPayload(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (!Array.isArray(data.weakestKeys) || data.weakestKeys.length !== 3) return false;
+  if (typeof data.tip !== 'string' || !data.tip.trim()) return false;
+  return data.weakestKeys.every(
+    (item) => item && typeof item.key === 'string' && item.key.trim().length > 0
+  );
+}
+
+function showCoachResult(data) {
+  if (!DOM.coachPanel || !DOM.coachKeysGrid || !DOM.coachTipText) return;
+  DOM.coachKeysGrid.innerHTML = '';
+
+  data.weakestKeys.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'coach-key-card';
+
+    const cap = document.createElement('span');
+    cap.className = 'coach-keycap';
+    cap.textContent = item.key.trim();
+
+    const reason = document.createElement('span');
+    reason.className = 'coach-key-reason';
+    reason.textContent = (item.reason || 'Practice for steadier accuracy.').trim();
+
+    card.appendChild(cap);
+    card.appendChild(reason);
+    DOM.coachKeysGrid.appendChild(card);
+  });
+
+  DOM.coachTipText.textContent = data.tip.trim();
+
+  DOM.coachPanel.classList.remove('hidden');
+  DOM.coachLoading?.classList.add('hidden');
+  DOM.coachError?.classList.add('hidden');
+  DOM.coachResult?.classList.remove('hidden');
+  if (DOM.resBtnCoach) DOM.resBtnCoach.disabled = false;
+  if (DOM.resBtnCoachLabel) DOM.resBtnCoachLabel.textContent = 'Ask AI Coach Again';
+}
+
+async function requestAiCoach() {
+  if (State.coachBusy) return;
+  const snapshot = State.lastResult;
+  if (!snapshot || !snapshot.passage) {
+    showCoachError('Finish a typing test first to get feedback from the AI Coach.');
+    return;
+  }
+  if (!snapshot.typed || !snapshot.typed.trim()) {
+    showCoachError('Type at least a few characters during the test so the AI Coach can spot weak keys.');
+    return;
+  }
+
+  State.coachBusy = true;
+  showCoachLoading();
+
+  try {
+    const response = await fetch('/api/coach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        passage: snapshot.passage,
+        typed: snapshot.typed,
+        wpm: snapshot.wpm,
+        accuracy: snapshot.accuracy
+      })
+    });
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (_) {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const friendly =
+        payload && typeof payload.error === 'string' && payload.error.trim()
+          ? payload.error.trim()
+          : 'Could not reach the AI Coach right now. Please try again.';
+      showCoachError(friendly);
+      return;
+    }
+
+    if (!isValidCoachPayload(payload)) {
+      showCoachError('The AI Coach sent an unexpected reply. Please try again.');
+      return;
+    }
+
+    showCoachResult(payload);
+  } catch (_) {
+    showCoachError('Network error while reaching the AI Coach. Check your connection and try again.');
+  } finally {
+    State.coachBusy = false;
+  }
 }
 
 /* ═══════════════════════════════════════════════════
@@ -797,6 +958,7 @@ function registerListeners() {
     DOM.resultsOverlay.classList.add('hidden');
     nextPassage();
   });
+  DOM.resBtnCoach?.addEventListener('click', requestAiCoach);
 
   /* ── Global keyboard shortcuts ─────────────────── */
   document.addEventListener('keydown', (e) => {

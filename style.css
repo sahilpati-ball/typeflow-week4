@@ -1247,6 +1247,211 @@ body.test-done .passage-text {
   }
 }
 
+/* =====================================================
+   WEEK 5 — AI COACH PANEL (inside Results Overlay)
+   ===================================================== */
+
+.coach-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coach-btn {
+  width: 100%;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-secondary) 22%, var(--bg-panel)), var(--accent-dim));
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  color: var(--text-primary);
+  box-shadow: 0 4px 16px -6px var(--accent-glow);
+}
+
+.coach-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-secondary) 32%, var(--bg-hover)), color-mix(in srgb, var(--accent) 22%, var(--bg-hover)));
+  border-color: var(--accent);
+}
+
+.coach-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.coach-panel {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  animation: card-in 180ms var(--ease);
+}
+
+.coach-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 6px;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.coach-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: coach-spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes coach-spin {
+  to { transform: rotate(360deg); }
+}
+
+.coach-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--incorrect-bg);
+  border: 1px solid color-mix(in srgb, var(--incorrect) 40%, transparent);
+  color: var(--incorrect);
+}
+
+.coach-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.coach-error-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.coach-error-text {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.coach-error-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.coach-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coach-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coach-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.coach-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.coach-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.coach-key-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}
+
+.coach-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.coach-key-reason {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.coach-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.coach-tip-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.coach-tip-text {
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+@media (max-width: 520px) {
+  .coach-keys-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .coach-key-card {
+    flex-direction: row;
+    text-align: left;
+    gap: 12px;
+    padding: 9px 11px;
+  }
+}
+
 /* ── Reduced Motion ───────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -15,6 +15,8 @@ A modern, minimalist typing speed test studio built with plain HTML, CSS, and Ja
 - **Theme toggle** — Dark (default, Obsidian & Teal) and Light (Warm Paper & Deep Teal), synced with `<meta name="theme-color">`
 - **Keyboard shortcuts** — `Tab`, `Esc`, `Ctrl+Enter`, `S`, `T`, `?`
 - **Responsive** — tested on phone (`375px`) and laptop (`1280px`) with `≥44px` mobile touch targets
+- **AI Coach (Week 5)** — After a test, click **Ask AI Coach** to send your passage, typed text, and app-computed WPM/accuracy to `/api/coach` (powered by Gemini via Vercel env var `GEMINI_API_KEY`). Shows your **3 weakest keys** and **one short practice tip**, with friendly error handling if the AI fails or returns an invalid reply.
+- **Prompts in `prompts.js`** — All AI Coach prompts live in `prompts.js` for easy editing and before/after comparison.
 - **Zero frameworks** — plain HTML, CSS, and JavaScript only (Google Fonts only)
 
 ## Project Structure

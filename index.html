@@ -503,6 +503,47 @@
         </div>
       </div>
 
+      <!-- ===== WEEK 5: AI COACH ===== -->
+      <div class="coach-section">
+        <button type="button" id="res-btn-coach" class="action-btn coach-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+          </svg>
+          <span id="res-btn-coach-label">Ask AI Coach</span>
+        </button>
+
+        <div id="coach-panel" class="coach-panel hidden" aria-live="polite">
+          <div id="coach-loading" class="coach-loading hidden">
+            <span class="coach-spinner" aria-hidden="true"></span>
+            <span>Analyzing your keystrokes…</span>
+          </div>
+
+          <div id="coach-error" class="coach-error hidden" role="alert">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <div class="coach-error-body">
+              <p id="coach-error-text" class="coach-error-text"></p>
+              <span class="coach-error-sub">Your typing test and results still work normally.</span>
+            </div>
+          </div>
+
+          <div id="coach-result" class="coach-result hidden">
+            <div class="coach-result-header">
+              <span class="coach-label">3 Weakest Keys</span>
+              <span class="coach-badge">AI Coach</span>
+            </div>
+            <div id="coach-keys-grid" class="coach-keys-grid"></div>
+            <div class="coach-tip">
+              <span class="coach-tip-label">Practice Tip</span>
+              <p id="coach-tip-text" class="coach-tip-text"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="results-actions">
         <button type="button" id="res-btn-again" class="action-btn primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
