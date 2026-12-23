@@ -12,9 +12,9 @@
 
 const { COACH_SYSTEM_INSTRUCTION, buildCoachPrompt } = require('../prompts.js');
 
-const DEFAULT_MODEL = 'gemini-3.8-flash';
+const DEFAULT_MODEL = 'gemini-flash-latest';
 const MAX_TEXT_LENGTH = 2000;
-const REQUEST_TIMEOUT_MS = 12000;
+const REQUEST_TIMEOUT_MS = 18000;
 
 /**
  * Safely parse the JSON request body whether Vercel pre-parsed it or not.
@@ -173,40 +173,97 @@ module.exports = async function handler(req, res) {
     mismatchSummary
   });
 
-  const model = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const preferredModel = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim();
+  const requestBody = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: COACH_SYSTEM_INSTRUCTION }]
+    },
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: prompt }]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.4,
+      responseMimeType: 'application/json'
+    }
+  });
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  try {
-    const geminiResponse = await fetch(endpoint, {
+  async function callGenerateContent(modelName) {
+    const cleanModel = modelName.replace(/^models\//, '');
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
+    return fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey.trim()
       },
-      body: JSON.stringify({
-        system_instruction: {
-          parts: [{ text: COACH_SYSTEM_INSTRUCTION }]
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: prompt }]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.4,
-          responseMimeType: 'application/json'
-        }
-      }),
+      body: requestBody,
       signal: controller.signal
     });
+  }
+
+  async function findAvailableFlashModel() {
+    try {
+      const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+        headers: { 'x-goog-api-key': apiKey.trim() },
+        signal: controller.signal
+      });
+      if (!listRes.ok) return null;
+      const listData = await listRes.json();
+      const models = Array.isArray(listData?.models) ? listData.models : [];
+      const candidates = models
+        .filter((m) => {
+          const name = String(m?.name || '').toLowerCase();
+          const methods = Array.isArray(m?.supportedGenerationMethods)
+            ? m.supportedGenerationMethods
+            : [];
+          return (
+            methods.includes('generateContent') &&
+            name.includes('gemini') &&
+            name.includes('flash') &&
+            !name.includes('image') &&
+            !name.includes('tts') &&
+            !name.includes('audio') &&
+            !name.includes('embedding') &&
+            !name.includes('thinking')
+          );
+        })
+        .map((m) => String(m.name));
+      // Prefer stable/non-lite flash models first, newest sorted last -> reverse.
+      const preferred = candidates.find((n) => n.endsWith('gemini-flash-latest'));
+      return preferred || candidates.find((n) => !n.includes('lite')) || candidates[0] || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  try {
+    let geminiResponse = await callGenerateContent(preferredModel);
+
+    // If the configured model is unavailable/deprecated (404), discover an active Flash model once.
+    if (geminiResponse.status === 404) {
+      const fallbackModel = await findAvailableFlashModel();
+      if (fallbackModel && fallbackModel.replace(/^models\//, '') !== preferredModel) {
+        console.warn(`[coach] Model "${preferredModel}" returned 404; retrying with "${fallbackModel}"`);
+        geminiResponse = await callGenerateContent(fallbackModel);
+      }
+    }
 
     if (!geminiResponse.ok) {
       const status = geminiResponse.status;
-      if (status === 401 || status === 403) {
+      let errDetail = '';
+      try {
+        const errJson = await geminiResponse.json();
+        errDetail = String(errJson?.error?.message || '').slice(0, 180);
+      } catch (_) {}
+      console.error(`[coach] Gemini API error status=${status} detail=${errDetail}`);
+
+      if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(errDetail))) {
         return res.status(502).json({
           error: 'AI Coach could not authenticate with Gemini. Check your GEMINI_API_KEY in Vercel.'
         });
