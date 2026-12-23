@@ -12,9 +12,9 @@
 
 const { COACH_SYSTEM_INSTRUCTION, buildCoachPrompt } = require('../prompts.js');
 
-const DEFAULT_MODEL = 'gemini-flash-latest';
+const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 const MAX_TEXT_LENGTH = 2000;
-const REQUEST_TIMEOUT_MS = 18000;
+const REQUEST_TIMEOUT_MS = 22000;
 
 /**
  * Safely parse the JSON request body whether Vercel pre-parsed it or not.
@@ -207,13 +207,13 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  async function findAvailableFlashModel() {
+  async function listAvailableFlashModels() {
     try {
       const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
         headers: { 'x-goog-api-key': apiKey.trim() },
         signal: controller.signal
       });
-      if (!listRes.ok) return null;
+      if (!listRes.ok) return [];
       const listData = await listRes.json();
       const models = Array.isArray(listData?.models) ? listData.models : [];
       const candidates = models
@@ -230,27 +230,44 @@ module.exports = async function handler(req, res) {
             !name.includes('tts') &&
             !name.includes('audio') &&
             !name.includes('embedding') &&
-            !name.includes('thinking')
+            !name.includes('thinking') &&
+            !name.includes('native')
           );
         })
-        .map((m) => String(m.name));
-      // Prefer stable/non-lite flash models first, newest sorted last -> reverse.
-      const preferred = candidates.find((n) => n.endsWith('gemini-flash-latest'));
-      return preferred || candidates.find((n) => !n.includes('lite')) || candidates[0] || null;
+        .map((m) => String(m.name).replace(/^models\//, ''));
+      // Try lite/fast Flash models too in case the flagship alias has a 503 spike.
+      const unique = Array.from(new Set(candidates));
+      unique.sort((a, b) => {
+        const score = (n) =>
+          n === 'gemini-flash-lite-latest' ? 0 :
+          n.includes('flash-lite') ? 1 :
+          n === 'gemini-flash-latest' ? 2 :
+          !n.includes('preview') ? 3 : 4;
+        return score(a) - score(b);
+      });
+      return unique;
     } catch (_) {
-      return null;
+      return [];
     }
   }
 
   try {
     let geminiResponse = await callGenerateContent(preferredModel);
 
-    // If the configured model is unavailable/deprecated (404), discover an active Flash model once.
-    if (geminiResponse.status === 404) {
-      const fallbackModel = await findAvailableFlashModel();
-      if (fallbackModel && fallbackModel.replace(/^models\//, '') !== preferredModel) {
-        console.warn(`[coach] Model "${preferredModel}" returned 404; retrying with "${fallbackModel}"`);
-        geminiResponse = await callGenerateContent(fallbackModel);
+    // If the preferred model is unavailable (404) or temporarily overloaded (503/429),
+    // try up to 3 other active Flash models available to this API key.
+    if ([404, 429, 503].includes(geminiResponse.status)) {
+      const available = await listAvailableFlashModels();
+      const fallbacks = available
+        .filter((m) => m !== preferredModel.replace(/^models\//, ''))
+        .slice(0, 3);
+      for (const fallbackModel of fallbacks) {
+        console.warn(`[coach] Model "${preferredModel}" returned ${geminiResponse.status}; retrying with "${fallbackModel}"`);
+        const retryRes = await callGenerateContent(fallbackModel);
+        geminiResponse = retryRes;
+        if (retryRes.ok || ![404, 429, 503].includes(retryRes.status)) {
+          break;
+        }
       }
     }
 
