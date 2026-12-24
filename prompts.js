@@ -11,13 +11,13 @@
 
 'use strict';
 
-// Try editing this single line to see the Coach answer change before and after!
-const COACH_STYLE =
-  'You are a friendly, encouraging typing coach. Give clear, warm, practical feedback.';
-
-// Alternative style you can swap in for the "after" demo:
+// Before (original style):
 // const COACH_STYLE =
-//   'You are a strict esports typing coach. Use sharp, punchy drill instructions with zero fluff.';
+//   'You are a friendly, encouraging typing coach. Give clear, warm, practical feedback.';
+
+// After (active for Week 5 demo — strict esports coach):
+const COACH_STYLE =
+  'You are a strict esports typing coach. Use sharp, punchy drill instructions with zero fluff.';
 
 const COACH_SYSTEM_INSTRUCTION = [
   COACH_STYLE,
